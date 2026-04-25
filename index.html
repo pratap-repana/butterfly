@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>🦋 Butterfly AI Mentor</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: 'Segoe UI', sans-serif;
+    }
+    #canvas-container {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+    }
+    #overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding-top: 20px;
+      pointer-events: none;
+    }
+    #logo-text {
+      color: #ff88aa;
+      font-size: 2.5rem;
+      font-weight: bold;
+      text-shadow: 0 0 20px #ff4d6d, 0 0 40px #ff4d6d;
+      margin-top: 20px;
+      letter-spacing: 2px;
+    }
+    #by-pratap {
+      color: #aaa;
+      font-size: 0.9rem;
+      margin-top: 5px;
+      text-shadow: 0 0 10px #000;
+    }
+    #controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 15px;
+      justify-content: center;
+      margin-top: 30px;
+      pointer-events: auto;
+    }
+    button, .btn {
+      background: rgba(20, 20, 40, 0.8);
+      backdrop-filter: blur(10px);
+      border: 1px solid #ff88aa;
+      color: #ffccdd;
+      padding: 12px 24px;
+      border-radius: 30px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: all 0.3s;
+      box-shadow: 0 0 15px rgba(255, 100, 150, 0.5);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+    button:hover {
+      background: #ff4d6d;
+      color: white;
+      box-shadow: 0 0 25px #ff4d6d;
+    }
+    #status {
+      margin-top: 30px;
+      color: #ffeeff;
+      font-size: 1.1rem;
+      text-shadow: 0 0 10px black;
+      background: rgba(0,0,0,0.5);
+      padding: 12px 25px;
+      border-radius: 20px;
+      max-width: 80%;
+      text-align: center;
+      backdrop-filter: blur(5px);
+    }
+    #timer-display {
+      font-size: 2em;
+      color: #ff99cc;
+      text-shadow: 0 0 20px #ff0066;
+      margin-top: 15px;
+    }
+    #pomodoro-section {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="overlay">
+    <div id="logo-text">❤️ butterfly ❤️</div>
+    <div id="by-pratap">by Pratap. All rights reserved.</div>
+
+    <div id="controls">
+      <button id="mic-btn" title="Speak a command">🎤 Talk to Butterfly</button>
+      <button id="time-btn">🕒 Time / Date</button>
+      <button id="pomodoro-btn">⏳ Pomodoro</button>
+      <button id="tracker-btn">📊 Mood Tracker</button>
+      <button id="reminder-btn">📝 Reminders</button>
+    </div>
+
+    <div id="status">Say "Hello Butterfly" to start...</div>
+    <div id="pomodoro-section">
+      <div id="timer-display">25:00</div>
+      <button id="stop-pomodoro-btn" class="btn">⏹️ Stop Pomodoro</button>
+    </div>
+  </div>
+
+  <!-- Three.js Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.126.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // ---------- 3D BUTTERFLY LOGO ----------
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x0a0a20, 0.002);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 0.5, 6);
+    camera.lookAt(0, 0, 0);
+
+    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+    // Lights
+    const ambientLight = new THREE.AmbientLight(0x332244);
+    scene.add(ambientLight);
+    const pinkLight = new THREE.PointLight(0xff3388, 1, 15);
+    pinkLight.position.set(2, 1, 2);
+    scene.add(pinkLight);
+    const blueLight = new THREE.PointLight(0x4466ff, 0.8, 15);
+    blueLight.position.set(-2, -1, -1);
+    scene.add(blueLight);
+
+    // Butterfly group
+    const butterfly = new THREE.Group();
+
+    // Wing shape: heart-like curve
+    function createWingShape(scaleX = 1) {
+      const shape = new THREE.Shape();
+      const x = 0, y = 0;
+      shape.moveTo(x, y - 1.2);
+      shape.bezierCurveTo(x - 1.5 * scaleX, y - 1.2, x - 2.2 * scaleX, y + 0.3, x, y + 0.8);
+      shape.bezierCurveTo(x + 2.2 * scaleX, y + 0.3, x + 1.5 * scaleX, y - 1.2, x, y - 1.2);
+      return shape;
+    }
+
+    const wingMaterial = new THREE.MeshStandardMaterial({
+      color: 0xff3388,
+      emissive: new THREE.Color(0x220022),
+      roughness: 0.3,
+      metalness: 0.2,
+      transparent: true,
+      opacity: 0.85
+    });
+
+    // Left wing
+    const leftWingShape = createWingShape(0.9);
+    const leftWingGeo = new THREE.ExtrudeGeometry(leftWingShape, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 3 });
+    const leftWing = new THREE.Mesh(leftWingGeo, wingMaterial);
+    leftWing.position.set(-0.3, 0, 0);
+    // Pivot at wing base
+    leftWing.geometry.translate(0.4, 0, 0); // shift so rotation is around inner edge
+    const leftWingPivot = new THREE.Group();
+    leftWingPivot.add(leftWing);
+    leftWing.position.set(0, 0, 0);
+    butterfly.add(leftWingPivot);
+
+    // Right wing (mirror)
+    const rightWingShape = createWingShape(-0.9);
+    const rightWingGeo = new THREE.ExtrudeGeometry(rightWingShape, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 3 });
+    const rightWing = new THREE.Mesh(rightWingGeo, wingMaterial);
+    rightWing.position.set(0.3, 0, 0);
+    rightWing.geometry.translate(-0.4, 0, 0);
+    const rightWingPivot = new THREE.Group();
+    rightWingPivot.add(rightWing);
+    rightWing.position.set(0, 0, 0);
+    butterfly.add(rightWingPivot);
+
+    // Body
+    const bodyGeo = new THREE.CylinderGeometry(0.1, 0.12, 1.6, 8);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, emissive: new THREE.Color(0x111122), roughness: 0.4, metalness: 0.5 });
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    body.position.set(0, 0, 0);
+    butterfly.add(body);
+
+    // Head
+    const headGeo = new THREE.SphereGeometry(0.15, 16, 16);
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, emissive: new THREE.Color(0x220022) });
+    const head = new THREE.Mesh(headGeo, headMat);
+    head.position.set(0, 0.85, 0);
+    butterfly.add(head);
+
+    // Antennae
+    const antennaMat = new THREE.LineBasicMaterial({ color: 0xff6699 });
+    const leftAntennaPoints = [new THREE.Vector3(0.1, 0.95, 0.1), new THREE.Vector3(0.5, 1.5, 0.3)];
+    const rightAntennaPoints = [new THREE.Vector3(-0.1, 0.95, -0.1), new THREE.Vector3(-0.5, 1.5, -0.3)];
+    const leftAntennaGeo = new THREE.BufferGeometry().setFromPoints(leftAntennaPoints);
+    const rightAntennaGeo = new THREE.BufferGeometry().setFromPoints(rightAntennaPoints);
+    const leftAntenna = new THREE.Line(leftAntennaGeo, antennaMat);
+    const rightAntenna = new THREE.Line(rightAntennaGeo, antennaMat);
+    butterfly.add(leftAntenna);
+    butterfly.add(rightAntenna);
+
+    // Wing edge glow lines
+    function addGlowLines(shape, color, pivotGroup, offsetX = 0.4) {
+      const points = shape.getPoints(50);
+      const geometry = new THREE.BufferGeometry().setFromPoints(points);
+      const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: color }));
+      line.position.set(offsetX, 0, 0);
+      pivotGroup.add(line);
+    }
+    addGlowLines(leftWingShape, 0xff88cc, leftWingPivot, -0.2);
+    addGlowLines(rightWingShape, 0xff88cc, rightWingPivot, 0.2);
+
+    scene.add(butterfly);
+
+    // Floating particles around butterfly
+    const particlesGeo = new THREE.BufferGeometry();
+    const particlesCount = 500;
+    const positions = new Float32Array(particlesCount * 3);
+    for (let i = 0; i < particlesCount * 3; i += 3) {
+      positions[i] = (Math.random() - 0.5) * 5;
+      positions[i+1] = (Math.random() - 0.5) * 4;
+      positions[i+2] = (Math.random() - 0.5) * 3;
+    }
+    particlesGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const particlesMat = new THREE.PointsMaterial({
+      color: 0xff6699,
+      size: 0.03,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+    });
+    const particles = new THREE.Points(particlesGeo, particlesMat);
+    scene.add(particles);
+
+    // Animation variables
+    let clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const delta = clock.getDelta();
+      const time = Date.now() * 0.001;
+
+      // Wing flapping
+      const flapAngle = Math.sin(time * 8) * 0.6;
+      leftWingPivot.rotation.z = flapAngle;
+      rightWingPivot.rotation.z = -flapAngle;
+
+      // Gentle body rotation and hover
+      butterfly.rotation.y = Math.sin(time * 0.5) * 0.2;
+      butterfly.position.y = Math.sin(time * 1.5) * 0.2;
+      butterfly.position.x = Math.sin(time * 0.7) * 0.3;
+
+      // Rotate particles slowly
+      particles.rotation.y += 0.0005;
+      particles.rotation.x += 0.0002;
+
+      // Move camera slightly
+      camera.position.x = Math.sin(time * 0.2) * 0.8;
+      camera.position.y = 0.5 + Math.sin(time * 0.3) * 0.3;
+      camera.lookAt(butterfly.position);
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // ---------- VOICE & AI LOGIC ----------
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const recognition = SpeechRecognition ? new SpeechRecognition() : null;
+    if (!recognition) {
+      document.getElementById('status').textContent = '⚠️ Speech recognition not supported. Use Chrome/Edge.';
+    } else {
+      recognition.lang = 'en-US';
+      recognition.interimResults = false;
+      recognition.continuous = false;
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript.trim();
+        document.getElementById('status').textContent = `You said: "${transcript}"`;
+        processCommand(transcript.toLowerCase());
+      };
+
+      recognition.onerror = (event) => {
+        document.getElementById('status').textContent = 'Voice error: ' + event.error;
+      };
+    }
+
+    // Speech synthesis – female voice
+    function speak(text) {
+      if (!('speechSynthesis' in window)) return;
+      const utterance = new SpeechSynthesisUtterance(text);
+      const voices = speechSynthesis.getVoices();
+      // Try to pick a natural female voice
+      const preferred = voices.find(v => v.name.includes('Samantha') || v.name.includes('Female') || v.name.includes('Google UK English Female'));
+      if (preferred) utterance.voice = preferred;
+      utterance.pitch = 1.1;
+      utterance.rate = 1.0;
+      utterance.volume = 1;
+      speechSynthesis.speak(utterance);
+    }
+
+    // Local storage helpers
+    function getReminders() {
+      return JSON.parse(localStorage.getItem('butterfly_reminders') || '[]');
+    }
+    function saveReminders(arr) {
+      localStorage.setItem('butterfly_reminders', JSON.stringify(arr));
+    }
+    function getMoods() {
+      return JSON.parse(localStorage.getItem('butterfly_moods') || '[]');
+    }
+    function saveMoods(arr) {
+      localStorage.setItem('butterfly_moods', JSON.stringify(arr));
+    }
+
+    // Command parser
+    function processCommand(cmd) {
+      const now = new Date();
+      let response = '';
+
+      // Time / date
+      if (cmd.includes('time') || cmd.includes('clock')) {
+        const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        response = `The time is ${time}.`;
+      } else if (cmd.includes('date') || cmd.includes('day')) {
+        const date = now.toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+        response = `Today is ${date}.`;
+      } 
+      // Pomodoro
+      else if (cmd.includes('start pomodoro') || cmd.includes('begin focus') || cmd.includes('pomodoro start')) {
+        startPomodoro();
+        response = 'Starting Pomodoro focus session. 25 minutes.';
+      } else if (cmd.includes('stop pomodoro')) {
+        stopPomodoro();
+        response = 'Pomodoro stopped.';
+      }
+      // Reminder
+      else if (cmd.includes('remind me to')) {
+        const taskMatch = cmd.match(/remind me to (.*?)( at | tomorrow |$)/);
+        if (taskMatch) {
+          const task = taskMatch[1];
+          const reminders = getReminders();
+          reminders.push({ task, created: now.toISOString() });
+          saveReminders(reminders);
+          response = `Okay, I'll remind you to ${task}.`;
+        } else {
+          response = 'Please tell me what to remind you about.';
+        }
+      } else if (cmd.includes('what are my reminders') || cmd.includes('list reminders')) {
+        const reminders = getReminders();
+        if (reminders.length === 0) response = 'You have no reminders.';
+        else response = 'Your reminders: ' + reminders.map(r => r.task).join(', ');
+      }
+      // Mood tracker
+      else if (cmd.includes('track mood') || cmd.includes('i feel') || cmd.includes('my mood is')) {
+        let mood = 'neutral';
+        if (cmd.includes('happy') || cmd.includes('great') || cmd.includes('good')) mood = 'happy';
+        else if (cmd.includes('sad') || cmd.includes('down')) mood = 'sad';
+        else if (cmd.includes('tired') || cmd.includes('exhausted')) mood = 'tired';
+        else if (cmd.includes('angry')) mood = 'angry';
+        const moods = getMoods();
+        moods.push({ mood, time: now.toISOString() });
+        saveMoods(moods);
+        response = `Mood "${mood}" logged. Take care of yourself!`;
+      } else if (cmd.includes('how do i feel') || cmd.includes('mood summary')) {
+        const moods = getMoods();
+        if (moods.length === 0) response = 'No mood entries yet.';
+        else {
+          const latest = moods[moods.length-1];
+          response = `Your last recorded mood was ${latest.mood} on ${new Date(latest.time).toLocaleDateString()}.`;
+        }
+      }
+      // Greeting
+      else if (cmd.includes('hello butterfly') || cmd.includes('hi butterfly')) {
+        const hour = now.getHours();
+        const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+        response = `${greeting}, Pratap. I am Butterfly, your AI mentor. How can I assist you today?`;
+      }
+      // Default AI (mock, later replace with OpenAI + Supabase)
+      else {
+        response = getMockAIResponse(cmd);
+      }
+
+      // Speak and show response
+      if (response) {
+        document.getElementById('status').textContent = response;
+        speak(response);
+      }
+    }
+
+    function getMockAIResponse(input) {
+      const responses = [
+        "I'm processing your request. In the full version with OpenAI, I'll be able to answer that with your personal memory.",
+        "That's a great question. With vector memory connected, I could recall your previous conversations about that.",
+        "I'm currently in offline mode. Add your OpenAI API key to my code to unlock full Jarvis‑like abilities.",
+        "Interesting! Once I'm linked to Supabase, I'll remember everything you tell me.",
+        "I'll note that. Soon I'll be able to store and retrieve your files and notes instantly."
+      ];
+      return responses[Math.floor(Math.random() * responses.length)];
+    }
+
+    // ---------- POMODORO TIMER ----------
+    let pomodoroInterval = null;
+    let pomodoroSeconds = 1500; // 25 min
+    const timerDisplay = document.getElementById('timer-display');
+    const pomodoroSection = document.getElementById('pomodoro-section');
+
+    function updateTimerDisplay() {
+      const mins = Math.floor(pomodoroSeconds / 60);
+      const secs = pomodoroSeconds % 60;
+      timerDisplay.textContent = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+
+    function startPomodoro() {
+      if (pomodoroInterval) return;
+      pomodoroSeconds = 1500;
+      updateTimerDisplay();
+      pomodoroSection.style.display = 'flex';
+      pomodoroInterval = setInterval(() => {
+        pomodoroSeconds--;
+        updateTimerDisplay();
+        if (pomodoroSeconds <= 0) {
+          clearInterval(pomodoroInterval);
+          pomodoroInterval = null;
+          pomodoroSection.style.display = 'none';
+          speak('Pomodoro session complete! Time for a short break.');
+          document.getElementById('status').textContent = 'Pomodoro finished. Great work!';
+        }
+      }, 1000);
+    }
+
+    function stopPomodoro() {
+      if (pomodoroInterval) {
+        clearInterval(pomodoroInterval);
+        pomodoroInterval = null;
+      }
+      pomodoroSection.style.display = 'none';
+      pomodoroSeconds = 1500;
+      updateTimerDisplay();
+    }
+
+    // ---------- BUTTON HANDLERS ----------
+    document.getElementById('mic-btn').addEventListener('click', () => {
+      if (!recognition) {
+        alert('Speech recognition not available.');
+        return;
+      }
+      document.getElementById('status').textContent = 'Listening...';
+      recognition.start();
+    });
+
+    document.getElementById('time-btn').addEventListener('click', () => {
+      processCommand('time');
+    });
+
+    document.getElementById('pomodoro-btn').addEventListener('click', () => {
+      if (pomodoroInterval) {
+        stopPomodoro();
+      } else {
+        startPomodoro();
+      }
+    });
+
+    document.getElementById('stop-pomodoro-btn').addEventListener('click', stopPomodoro);
+
+    document.getElementById('tracker-btn').addEventListener('click', () => {
+      // Simple prompt-like voice command suggestion
+      document.getElementById('status').textContent = 'Say "track mood happy" or "how do I feel"';
+      speak('What is your current mood? Happy, sad, tired, or angry?');
+    });
+
+    document.getElementById('reminder-btn').addEventListener('click', () => {
+      const reminders = getReminders();
+      if (reminders.length === 0) {
+        speak('You have no reminders. Say "remind me to do something".');
+      } else {
+        speak('Your reminders: ' + reminders.map(r => r.task).join(', '));
+        document.getElementById('status').textContent = 'Reminders: ' + reminders.map(r => r.task).join(', ');
+      }
+    });
+
+    // Initial greeting after a short delay
+    setTimeout(() => {
+      speak('Hello, I am Butterfly, your personal AI mentor. I am ready to assist.');
+      document.getElementById('status').textContent = 'Butterfly is ready. Click the mic or say "Hello Butterfly".';
+    }, 2000);
+
+    // Ensure voices are loaded
+    window.speechSynthesis.onvoiceschanged = () => {};
+  </script>
+</body>
+</html>
